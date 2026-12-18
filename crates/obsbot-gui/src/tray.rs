@@ -106,7 +106,7 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        use ksni::menu::{CheckmarkItem, StandardItem};
+        use ksni::menu::{CheckmarkItem, StandardItem, SubMenu};
         let state = &self.state;
         let mut items: Vec<ksni::MenuItem<Self>> = vec![
             StandardItem {
@@ -117,22 +117,37 @@ impl ksni::Tray for Tray {
             .into(),
             ksni::MenuItem::Separator,
         ];
-        for name in &state.profiles {
-            let profile = name.clone();
+        // The profiles get a submenu: a tray popup only shows so many rows, and
+        // a long list of profiles would push "Quit" out of sight.
+        if !state.profiles.is_empty() {
+            let profiles = state
+                .profiles
+                .iter()
+                .map(|name| {
+                    let profile = name.clone();
+                    CheckmarkItem {
+                        label: name.clone(),
+                        checked: state.current.as_deref() == Some(name.as_str()),
+                        enabled: state.connected,
+                        activate: Box::new(move |tray: &mut Self| {
+                            tray.send(Command::Profile(profile.clone()));
+                        }),
+                        ..Default::default()
+                    }
+                    .into()
+                })
+                .collect();
             items.push(
-                CheckmarkItem {
-                    label: name.clone(),
-                    checked: state.current.as_deref() == Some(name.as_str()),
-                    enabled: state.connected,
-                    activate: Box::new(move |tray: &mut Self| {
-                        tray.send(Command::Profile(profile.clone()));
-                    }),
+                SubMenu {
+                    label: match &state.current {
+                        Some(current) => format!("Profile: {current}"),
+                        None => "Profile".to_owned(),
+                    },
+                    submenu: profiles,
                     ..Default::default()
                 }
                 .into(),
             );
-        }
-        if !state.profiles.is_empty() {
             items.push(ksni::MenuItem::Separator);
         }
         let toggles: [(&str, bool, Command); 4] = [
@@ -239,5 +254,33 @@ mod tests {
             ..Snapshot::default()
         });
         assert_ne!(idle.data, away.data);
+    }
+
+    #[test]
+    fn quit_stays_in_reach_however_many_profiles_there_are() {
+        let (commands, received) = std::sync::mpsc::channel();
+        let mut tray = Tray {
+            commands,
+            state: Snapshot {
+                connected: true,
+                profiles: (0..40).map(|n| format!("Profile {n}")).collect(),
+                current: Some("Profile 3".into()),
+                ..Snapshot::default()
+            },
+        };
+        let menu = ksni::Tray::menu(&tray);
+        // Open, the profile submenu, four switches, Quit and three separators.
+        assert_eq!(menu.len(), 10);
+        let Some(ksni::MenuItem::SubMenu(profiles)) = menu.get(2) else {
+            panic!("the profiles are not in a submenu");
+        };
+        assert_eq!(profiles.label, "Profile: Profile 3");
+        assert_eq!(profiles.submenu.len(), 40);
+        let Some(ksni::MenuItem::Standard(quit)) = menu.last() else {
+            panic!("the menu does not end with a plain entry");
+        };
+        assert_eq!(quit.label, "Quit");
+        (quit.activate)(&mut tray);
+        assert!(matches!(received.try_recv(), Ok(Command::Quit)));
     }
 }

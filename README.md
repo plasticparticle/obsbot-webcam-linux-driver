@@ -167,9 +167,10 @@ amount.
 - *Start with* a chosen profile, so yesterday's effects never follow you into
   a call, and optionally start the virtual camera with the app.
 - *Keep running when the window is closed* (on by default) leaves the app in
-  the tray; a click on the tray icon brings the window back. The tray menu
-  switches profiles and toggles effects, *Be right back*, *Freeze* and privacy
-  mode. With the window closed the app stops reading the camera unless the
+  the tray; a click on the tray icon brings the window back. A right-click
+  opens the tray menu: it switches profiles (in a submenu), toggles effects,
+  *Be right back*, *Freeze* and privacy mode, and ends with *Quit*, which
+  stops the app and the virtual camera feed. With the window closed the app stops reading the camera unless the
   virtual camera is in use.
 - A camera that drops off the USB bus (unplugged, or its hub reset) is picked
   up again when it returns, and effects that were running are switched back on.
