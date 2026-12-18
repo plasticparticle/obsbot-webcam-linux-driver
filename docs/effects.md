@@ -100,6 +100,7 @@ Amounts are `0..1` unless noted. Names must match between
 | `eye_color` | `natural`, `blue`, `green`, `hazel`, `gray`, `violet`, `amber` |
 | `lip_color`, `lip_strength` | `none`, `rose`, `red`, `coral`, `berry`, `plum`, `nude` |
 | `stickers` | comma-separated: `sunglasses`, `heart_glasses`, `dog`, `cat`, `bunny`, `moustache`, `crown`, `party_hat`, `top_hat`, `halo`, `horns`, `santa_hat`, `antlers`, `clown_nose` |
+| `twinkle`, `twinkle_amount` | flag; amount; stars of light on the lamps in the background picture (`background=image` only) |
 | `snow`, `snow_amount`, `snow_wind` | flag; amount; `-1` (left) .. `1` (right) |
 | `snow_react` | flag; movements in front of the camera blow the flakes about |
 | `snow_behind` | flag; leaves out the few blurred flakes that pass in front of the person; all others always fall behind |
@@ -187,6 +188,7 @@ detection runs and nothing live leaves the worker. Otherwise:
 | `stickers.py` | Where each sprite sits relative to the head |
 | `air.py` | Measures how people move and simulates the air they stir, for the snow to follow |
 | `matte.py` | Cleans up the person outline: decides unsure areas, drops specks, follows edges in the picture |
+| `glints.py` | Finds the point lights in a background picture and makes them twinkle |
 | `snow.py` | Falling snow: flakes in four depths, wind, and toning down a bright wall so that white flakes show |
 | `triggers.py` | Expression-triggered particles, rainbow and storm cloud; applause and idea effects |
 | `gaze.py` | Eye contact: moves each iris, inside the eye opening only, to its calibrated looking-at-the-lens position |
@@ -217,6 +219,13 @@ GUI side (`crates/obsbot-gui/src/`):
   layers, so it costs about 6 ms at 1080p, toning down a bright wall
   included. Small flakes are placed between pixels; rounded to whole ones,
   the slow ones would visibly jerk.
+- **Twinkling lights are found once per picture** (`glints.py`, about 0.2 s).
+  White lettering and snow are as bright as a lamp, so a light also has to be
+  small, compact, burnt out and fade outwards; daylight pictures are skipped.
+  The colour comes from the spill around a light, as its middle is white.
+  Each star is drawn once, and only the brightness of its glow and rays
+  changes after that: about 3 ms at 1080p for 90 stars. They go onto the
+  background before the person, so they always shine behind you.
 - **Snow that reacts to you follows simulated air, not the movement itself**
   (`air.py`). `sense` measures movement between two camera frames (optical
   flow at 160 × 90) inside the person mask and subtracts how the room moves,

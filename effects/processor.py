@@ -30,6 +30,7 @@ import stickers
 from air import Motion
 from enhance import AutoEnhance
 from framing import AutoFrame, Keystone
+from glints import Glints
 from landmarks import Face, LandmarkSmoother
 from matte import Matte
 from lighting import Lights
@@ -75,6 +76,9 @@ class Settings:
     blush: float = 0.0
     teeth: float = 0.0
     stickers: tuple[str, ...] = ()
+    # Stars of light on the lamps and candles in the background picture.
+    twinkle: bool = False
+    twinkle_amount: float = 0.6
     snow: bool = False
     snow_amount: float = 0.5
     snow_wind: float = 0.2
@@ -141,7 +145,7 @@ class Settings:
 _UNIT_FIELDS = ("look_strength", "grain", "vignette", "glow", "smoothing", "slimming", "eye_brighten",
                 "eye_size", "nose_slim", "chin_slim", "eye_contact", "lip_strength", "blush", "teeth", "distortion_strength",
                 "mask_strength", "blur", "lut_strength", "anonymise_amount", "storm_sensitivity", "auto_enhance", "autoframe", "badge_size", "badge_opacity",
-                "badge_margin", "snow_amount", "light_key", "light_fill", "light_rim", "light_dim")
+                "badge_margin", "snow_amount", "twinkle_amount", "light_key", "light_fill", "light_rim", "light_dim")
 _SIGNED_FIELDS = ("skin_tone", "snow_wind", "light_x", "light_y", "light_warmth")
 _NAME_FIELDS = ("background", "background_path", "look", "eye_color", "lip_color", "distortion", "mask",
                 "light_rim_color", "question_color", "star_color", "lut", "anonymise", "anonymise_style", "badge_name", "badge_title",
@@ -149,7 +153,7 @@ _NAME_FIELDS = ("background", "background_path", "look", "eye_color", "lip_color
                 "badge_font", "badge_position", "badge_style", "badge_layout", "badge_accent",
                 "logo", "keystone", "hold", "hold_text", "eye_contact_calibrate", "face_swap_source",
                 "portrait_source", "portrait_rest")
-_FLAG_FIELDS = ("autoframe_on", "badge", "snow", "snow_react", "snow_behind", "mirror", "flip",
+_FLAG_FIELDS = ("autoframe_on", "badge", "twinkle", "snow", "snow_react", "snow_behind", "mirror", "flip",
                 "badge_caps", "face_swap", "portrait", "portrait_body")
 _LIST_FIELDS = ("stickers", "triggers")
 
@@ -413,6 +417,7 @@ class Effects:
         self.tracks: list[TrackedFace] = []
         self.lights = Lights(width, height)
         self.anonymiser = Anonymiser()
+        self.glints = Glints()
         self.snow = Snow(width, height)
         self.motion = Motion()
         self.badge = overlay.BadgeTimer()
@@ -619,7 +624,7 @@ class Effects:
                 person = cv2.resize(person, (self.width, self.height), interpolation=cv2.INTER_LINEAR)
                 person = self.field.apply(person, cv2.BORDER_REPLICATE)
         if person is not None and settings.background != "off":
-            frame = self.composite_background(frame, person, settings)
+            frame = self.composite_background(frame, person, settings, time_s)
         if lit:
             frame = self.lights.apply(frame, lead, person, settings.light_key, settings.light_x,
                                       settings.light_y, settings.light_warmth, settings.light_fill,
@@ -666,9 +671,12 @@ class Effects:
             overlay.draw_badge(frame, name, title, badge_design(settings), shown)
         return frame
 
-    def composite_background(self, frame: np.ndarray, mask: np.ndarray, settings: Settings) -> np.ndarray:
+    def composite_background(self, frame: np.ndarray, mask: np.ndarray, settings: Settings,
+                             time_s: float) -> np.ndarray:
         if settings.background == "image" and settings.background_path:
             background = self.load_background(settings.background_path)
+            if background is not None and settings.twinkle:
+                background = self.glints.draw(background, settings.twinkle_amount, time_s)
         else:
             # Blur a quarter-size copy: same look, a fraction of the cost.
             sigma = (5.0 + settings.blur * 24.0) * self.width / 1280.0

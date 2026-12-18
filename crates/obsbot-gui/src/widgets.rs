@@ -46,6 +46,20 @@ pub fn hint(ui: &mut Ui, text: &str) {
     ui.label(RichText::new(text).size(10.5).color(TEXT_MUTED));
 }
 
+/// A captioned box that holds related settings together inside a card.
+pub fn group(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
+    egui::Frame::new()
+        .stroke(Stroke::new(1.0_f32, CARD_BORDER))
+        .corner_radius(9)
+        .inner_margin(egui::Margin::symmetric(10, 8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            caption(ui, title);
+            content(ui);
+        });
+    ui.add_space(4.0);
+}
+
 /// A titled card. `trailing` adds controls to the right end of the header.
 pub fn card(
     ui: &mut Ui,

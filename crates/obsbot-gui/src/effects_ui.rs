@@ -5,7 +5,7 @@ use crate::effects::{
     Active, BeautyPreset, Choice, EffectSettings, EffectsController, Group, ANONYMISE,
     ANONYMISE_STYLES, BACKGROUNDS, DISTORTIONS, EYE_COLORS, FIRST_GESTURE, IDEA, LIGHT_PRESETS,
     LIGHT_X, LIGHT_Y, LIP_COLORS, LOOKS, MAGIC_COLORS, PAINTS, QUESTIONS, RESOLUTIONS, RIM_COLORS,
-    SNOW_AMOUNT, SNOW_WIND, STICKERS, STORM, TRIGGERS,
+    SNOW_AMOUNT, SNOW_WIND, STICKERS, STORM, TRIGGERS, TWINKLE_AMOUNT,
 };
 use crate::effects::{
     BadgeDesign, Broadcast, ModelState, Session, BADGE_COLORS, BADGE_LAYOUTS, BADGE_STYLES,
@@ -19,8 +19,8 @@ use crate::preview::Preview;
 use crate::profiles::{ProfileStore, MAX_NAME_CHARS, NEUTRAL, SHORTCUTS};
 use crate::theme::*;
 use crate::widgets::{
-    amount, caption, card, chip, color_dot, grid, hint, icon_tile, image_tile, light_pad, link,
-    pill, position_picker, segmented, status_pill, swatch_tile, switch_row, tab_bar, toggle,
+    amount, caption, card, chip, color_dot, grid, group, hint, icon_tile, image_tile, light_pad,
+    link, pill, position_picker, segmented, status_pill, swatch_tile, switch_row, tab_bar, toggle,
 };
 use eframe::egui::{self, RichText, Sense, Ui, Vec2};
 use std::path::Path;
@@ -1017,137 +1017,156 @@ fn scene_tab(
     library: &mut BackdropLibrary,
     fonts: &mut FontList,
 ) {
-    caption(ui, "Background");
-    let labels: Vec<String> = BACKGROUNDS.iter().map(|b| b.label.to_owned()).collect();
-    segmented(ui, &labels, &mut settings.background);
-    match settings.background {
-        1 => {
-            amount(ui, "Blur", &mut settings.blur, 0.0..=1.0, 0.55);
+    group(ui, "Background", |ui| {
+        let labels: Vec<String> = BACKGROUNDS.iter().map(|b| b.label.to_owned()).collect();
+        segmented(ui, &labels, &mut settings.background);
+        match settings.background {
+            1 => {
+                amount(ui, "Blur", &mut settings.blur, 0.0..=1.0, 0.55);
+            }
+            2 => background_library(ui, settings, library),
+            _ => hint(ui, BACKGROUNDS[0].hint),
         }
-        2 => background_library(ui, settings, library),
-        _ => hint(ui, BACKGROUNDS[0].hint),
-    }
-
-    caption(ui, "Snow");
-    switch_row(ui, "Let it snow", &mut settings.snow);
-    if settings.snow {
-        amount(
-            ui,
-            "Amount",
-            &mut settings.snow_amount,
-            0.0..=1.0,
-            SNOW_AMOUNT,
-        );
-        amount(ui, "Wind", &mut settings.snow_wind, -1.0..=1.0, SNOW_WIND);
-        switch_row(ui, "React to my movements", &mut settings.snow_react);
-        switch_row(ui, "Only behind me", &mut settings.snow_behind);
-        hint(
+    });
+    group(ui, "Atmosphere", |ui| {
+        switch_row(ui, "Twinkling lights", &mut settings.twinkle);
+        if settings.twinkle {
+            amount(
+                ui,
+                "Sparkle",
+                &mut settings.twinkle_amount,
+                0.0..=1.0,
+                TWINKLE_AMOUNT,
+            );
+            hint(
+                ui,
+                if settings.background == 2 {
+                    "Stars of light on candles, lamps and fairy lights in the background picture."
+                } else {
+                    "Needs a background picture with candles, lamps or fairy lights in it."
+                },
+            );
+        }
+        switch_row(ui, "Let it snow", &mut settings.snow);
+        if settings.snow {
+            amount(
+                ui,
+                "Amount",
+                &mut settings.snow_amount,
+                0.0..=1.0,
+                SNOW_AMOUNT,
+            );
+            amount(ui, "Wind", &mut settings.snow_wind, -1.0..=1.0, SNOW_WIND);
+            switch_row(ui, "React to my movements", &mut settings.snow_react);
+            switch_row(ui, "Only behind me", &mut settings.snow_behind);
+            hint(
             ui,
             "A few soft flakes pass in front of you, the rest fall behind. A bright wall is toned down so they show.",
         );
-    }
-
-    caption(ui, "Framing");
-    switch_row(
-        ui,
-        "Auto-frame — keep me centred",
-        &mut settings.autoframe_on,
-    );
-    if settings.autoframe_on {
-        amount(ui, "Tightness", &mut settings.autoframe, 0.0..=1.0, 0.5);
-    }
-    ui.horizontal(|ui| {
-        ui.label(RichText::new("People to follow").size(12.0));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            for count in (1..=MAX_FACES).rev() {
-                let chosen = settings.faces == count;
-                if ui
-                    .add(egui::Button::new(count.to_string()).selected(chosen))
-                    .on_hover_text(
-                        "Effects, auto-framing and the anonymiser follow this many faces",
-                    )
-                    .clicked()
-                {
-                    settings.faces = count;
-                }
-            }
-        });
-    });
-    switch_row(ui, "Mirror picture", &mut session.mirror);
-    switch_row(ui, "Flip upside down", &mut session.flip);
-
-    caption(ui, "Name badge");
-    switch_row(ui, "Show my name", &mut settings.badge);
-    ui.add(
-        egui::TextEdit::singleline(&mut session.badge_name)
-            .hint_text("Your name")
-            .char_limit(60)
-            .desired_width(f32::INFINITY),
-    );
-    ui.add(
-        egui::TextEdit::singleline(&mut session.badge_title)
-            .hint_text("Title or team (optional)")
-            .char_limit(80)
-            .desired_width(f32::INFINITY),
-    );
-    ui.add(
-        egui::TextEdit::singleline(&mut session.badge_company)
-            .hint_text("Company (optional)")
-            .char_limit(60)
-            .desired_width(f32::INFINITY),
-    );
-    let mut when = usize::from(session.badge_intro);
-    let labels = ["Always".to_owned(), "When a call starts".to_owned()];
-    if segmented(ui, &labels, &mut when) {
-        session.badge_intro = when == 1;
-        // Show at once what was just chosen.
-        session.badge_cue += 1;
-    }
-    if session.badge_intro {
-        ui.add(egui::Slider::new(&mut session.badge_seconds, 5..=60).text("seconds"));
-        if settings.badge && ui.button("Show it now").clicked() {
-            session.badge_cue += 1;
         }
-        hint(
+    });
+    group(ui, "Framing", |ui| {
+        switch_row(
             ui,
-            "Slides in when an app opens the virtual camera. Waiting in a lobby counts as \
-             the start: use “Show it now” or obsbotctl app badge once you are in.",
+            "Auto-frame — keep me centred",
+            &mut settings.autoframe_on,
         );
-    }
-    ui.collapsing(RichText::new("Badge design").color(TEXT_MUTED), |ui| {
-        badge_design(ui, &mut session.badge_design, fonts);
-    });
-
-    caption(ui, "Logo");
-    switch_row(ui, "Show logo in the corner", &mut settings.logo);
-    if let Some(picked) = library.logo_picker.take() {
-        session.logo_path = picked.to_string_lossy().into_owned();
-        settings.logo = true;
-    }
-    ui.horizontal(|ui| {
-        if FilePicker::available()
-            && ui
-                .add_enabled(!library.logo_picker.busy(), egui::Button::new("Choose…"))
-                .clicked()
-        {
-            library.logo_picker.open(
-                "Choose a logo",
-                "Pictures",
-                &["*.png", "*.PNG", "*.jpg", "*.jpeg", "*.JPG"],
-            );
+        if settings.autoframe_on {
+            amount(ui, "Tightness", &mut settings.autoframe, 0.0..=1.0, 0.5);
         }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("People to follow").size(12.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                for count in (1..=MAX_FACES).rev() {
+                    let chosen = settings.faces == count;
+                    if ui
+                        .add(egui::Button::new(count.to_string()).selected(chosen))
+                        .on_hover_text(
+                            "Effects, auto-framing and the anonymiser follow this many faces",
+                        )
+                        .clicked()
+                    {
+                        settings.faces = count;
+                    }
+                }
+            });
+        });
+        switch_row(ui, "Mirror picture", &mut session.mirror);
+        switch_row(ui, "Flip upside down", &mut session.flip);
+    });
+    group(ui, "Name badge", |ui| {
+        switch_row(ui, "Show my name", &mut settings.badge);
         ui.add(
-            egui::TextEdit::singleline(&mut session.logo_path)
-                .hint_text("Path of a PNG or JPEG")
+            egui::TextEdit::singleline(&mut session.badge_name)
+                .hint_text("Your name")
+                .char_limit(60)
                 .desired_width(f32::INFINITY),
         );
+        ui.add(
+            egui::TextEdit::singleline(&mut session.badge_title)
+                .hint_text("Title or team (optional)")
+                .char_limit(80)
+                .desired_width(f32::INFINITY),
+        );
+        ui.add(
+            egui::TextEdit::singleline(&mut session.badge_company)
+                .hint_text("Company (optional)")
+                .char_limit(60)
+                .desired_width(f32::INFINITY),
+        );
+        let mut when = usize::from(session.badge_intro);
+        let labels = ["Always".to_owned(), "When a call starts".to_owned()];
+        if segmented(ui, &labels, &mut when) {
+            session.badge_intro = when == 1;
+            // Show at once what was just chosen.
+            session.badge_cue += 1;
+        }
+        if session.badge_intro {
+            ui.add(egui::Slider::new(&mut session.badge_seconds, 5..=60).text("seconds"));
+            if settings.badge && ui.button("Show it now").clicked() {
+                session.badge_cue += 1;
+            }
+            hint(
+                ui,
+                "Slides in when an app opens the virtual camera. Waiting in a lobby counts as \
+             the start: use “Show it now” or obsbotctl app badge once you are in.",
+            );
+        }
+        ui.collapsing(RichText::new("Badge design").color(TEXT_MUTED), |ui| {
+            badge_design(ui, &mut session.badge_design, fonts);
+        });
     });
-    let logo = session.logo_path.trim();
-    if settings.logo && logo.is_empty() {
-        message(ui, "Choose a picture to use as the logo.", WARNING);
-    } else if !logo.is_empty() && !Path::new(logo).is_file() {
-        message(ui, "That file does not exist.", WARNING);
-    }
+    group(ui, "Logo", |ui| {
+        switch_row(ui, "Show logo in the corner", &mut settings.logo);
+        if let Some(picked) = library.logo_picker.take() {
+            session.logo_path = picked.to_string_lossy().into_owned();
+            settings.logo = true;
+        }
+        ui.horizontal(|ui| {
+            if FilePicker::available()
+                && ui
+                    .add_enabled(!library.logo_picker.busy(), egui::Button::new("Choose…"))
+                    .clicked()
+            {
+                library.logo_picker.open(
+                    "Choose a logo",
+                    "Pictures",
+                    &["*.png", "*.PNG", "*.jpg", "*.jpeg", "*.JPG"],
+                );
+            }
+            ui.add(
+                egui::TextEdit::singleline(&mut session.logo_path)
+                    .hint_text("Path of a PNG or JPEG")
+                    .desired_width(f32::INFINITY),
+            );
+        });
+        let logo = session.logo_path.trim();
+        if settings.logo && logo.is_empty() {
+            message(ui, "Choose a picture to use as the logo.", WARNING);
+        } else if !logo.is_empty() && !Path::new(logo).is_file() {
+            message(ui, "That file does not exist.", WARNING);
+        }
+    });
 }
 
 /// Layout, colour and font of the name badge.
@@ -1335,6 +1354,7 @@ mod tests {
         busy.faces = 2;
         busy.badge = true;
         busy.snow = true;
+        busy.twinkle = true;
         busy.logo = true;
         busy.lut = crate::paths::bundled("luts")
             .join("Moonlight.cube")
@@ -1363,6 +1383,52 @@ mod tests {
                 );
                 assert!(!effects.enabled);
             }
+        }
+    }
+
+    /// The boxes of the Scene tab take some width; what is in them still has
+    /// to fit the narrow controls-only window.
+    #[test]
+    fn scene_tab_fits_the_narrow_column() {
+        const COLUMN: f32 = 380.0;
+        let ctx = egui::Context::default();
+        let mut preview = Preview::detached();
+        let mut effects = EffectsController::for_tests();
+        effects.settings.twinkle = true;
+        effects.settings.snow = true;
+        effects.settings.badge = true;
+        effects.settings.autoframe_on = true;
+        effects.session.badge_intro = true;
+        for background in 0..BACKGROUNDS.len() {
+            effects.settings.background = background;
+            let mut tab = Group::Backdrop;
+            let mut widest = 0.0_f32;
+            for _ in 0..2 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(COLUMN + 100.0, 4000.0),
+                    )),
+                    ..egui::RawInput::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        let column = ui.scope(|ui| {
+                            ui.set_max_width(COLUMN);
+                            show(ui, &mut effects, &mut preview, None, &mut tab);
+                            group(ui, "Name badge", |ui| {
+                                badge_design(
+                                    ui,
+                                    &mut effects.session.badge_design,
+                                    &mut effects.fonts,
+                                );
+                            });
+                        });
+                        widest = column.response.rect.width();
+                    });
+                });
+            }
+            assert!(widest <= COLUMN + 0.5, "{widest} wide");
         }
     }
 

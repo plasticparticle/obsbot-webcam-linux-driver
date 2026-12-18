@@ -712,6 +712,7 @@ pub enum Active {
     Lights,
     Beauty,
     Sticker(usize),
+    Twinkle,
     Snow,
     Distortion,
     FaceSwap,
@@ -755,6 +756,7 @@ pub enum BeautyPreset {
 const ON: f32 = 0.01;
 
 pub const SNOW_AMOUNT: f32 = 0.5;
+pub const TWINKLE_AMOUNT: f32 = 0.6;
 pub const SNOW_WIND: f32 = 0.2;
 
 /// How long the name badge stays when it is only shown at the start of a
@@ -789,6 +791,9 @@ pub struct EffectSettings {
     pub blush: f32,
     pub teeth: f32,
     pub stickers: [bool; STICKERS.len()],
+    /// Stars of light on the lamps and candles in the background picture.
+    pub twinkle: bool,
+    pub twinkle_amount: f32,
     /// Falling snow, in front of and behind the person.
     pub snow: bool,
     pub snow_amount: f32,
@@ -869,6 +874,8 @@ impl Default for EffectSettings {
             blush: 0.0,
             teeth: 0.0,
             stickers: [false; STICKERS.len()],
+            twinkle: false,
+            twinkle_amount: TWINKLE_AMOUNT,
             snow: false,
             snow_amount: SNOW_AMOUNT,
             snow_wind: SNOW_WIND,
@@ -950,6 +957,8 @@ impl EffectSettings {
         put("blush", &self.blush);
         put("teeth", &self.teeth);
         put("stickers", &join_enabled(&STICKERS, &self.stickers));
+        put("twinkle", &self.twinkle);
+        put("twinkle_amount", &self.twinkle_amount);
         put("snow", &self.snow);
         put("snow_amount", &self.snow_amount);
         put("snow_wind", &self.snow_wind);
@@ -1060,6 +1069,8 @@ impl EffectSettings {
             blush: unit("blush", 0.0),
             teeth: unit("teeth", 0.0),
             stickers: defaults.stickers,
+            twinkle: flag(&values, "twinkle", false),
+            twinkle_amount: unit("twinkle_amount", defaults.twinkle_amount),
             snow: flag(&values, "snow", false),
             snow_amount: unit("snow_amount", defaults.snow_amount),
             snow_wind: signed("snow_wind", defaults.snow_wind),
@@ -1233,6 +1244,9 @@ impl EffectSettings {
                 format!("{} backdrop", BACKGROUNDS[self.background].label),
             ));
         }
+        if self.twinkle {
+            list.push((Active::Twinkle, "Twinkling lights".to_owned()));
+        }
         if self.snow {
             list.push((Active::Snow, "Snow".to_owned()));
         }
@@ -1259,6 +1273,7 @@ impl EffectSettings {
             | Active::Lut
             | Active::Finish
             | Active::Backdrop
+            | Active::Twinkle
             | Active::Snow
             | Active::Badge
             | Active::Logo => false,
@@ -1295,6 +1310,7 @@ impl EffectSettings {
                 self.teeth = 0.0;
             }
             Active::Sticker(index) => self.stickers[index] = false,
+            Active::Twinkle => self.twinkle = false,
             Active::Snow => self.snow = false,
             Active::Distortion => self.distortion = 0,
             Active::FaceSwap => self.face_swap = false,
@@ -1345,6 +1361,7 @@ impl EffectSettings {
                 self.blur = defaults.blur;
                 self.autoframe = defaults.autoframe;
                 self.faces = defaults.faces;
+                self.twinkle_amount = defaults.twinkle_amount;
                 self.snow_amount = defaults.snow_amount;
                 self.snow_wind = defaults.snow_wind;
                 self.snow_react = defaults.snow_react;
@@ -1391,9 +1408,12 @@ fn group_of(active: Active) -> Group {
         Active::Distortion | Active::FaceSwap | Active::Portrait => Group::Funny,
         Active::Trigger(_) => Group::Magic,
         Active::Paint | Active::Anonymise => Group::Paint,
-        Active::Backdrop | Active::Snow | Active::AutoFrame | Active::Badge | Active::Logo => {
-            Group::Backdrop
-        }
+        Active::Backdrop
+        | Active::Twinkle
+        | Active::Snow
+        | Active::AutoFrame
+        | Active::Badge
+        | Active::Logo => Group::Backdrop,
     }
 }
 
@@ -2109,6 +2129,8 @@ mod tests {
             teeth: 0.5,
             snow: true,
             snow_amount: 0.75,
+            twinkle: true,
+            twinkle_amount: 0.25,
             snow_wind: -0.5,
             snow_react: true,
             snow_behind: true,
@@ -2351,15 +2373,17 @@ mod tests {
     }
 
     #[test]
-    fn snow_is_a_scene_tab_effect_that_needs_no_face() {
+    fn snow_and_lights_are_scene_tab_effects_that_need_no_face() {
         let mut settings = EffectSettings {
             snow: true,
             snow_amount: 1.0,
+            twinkle: true,
+            twinkle_amount: 1.0,
             snow_react: true,
             snow_behind: true,
             ..EffectSettings::default()
         };
-        assert_eq!(settings.count(Group::Backdrop), 1);
+        assert_eq!(settings.count(Group::Backdrop), 2);
         assert!(!settings.needs_face());
         settings.reset(Group::Backdrop);
         assert_eq!(settings, EffectSettings::default());
